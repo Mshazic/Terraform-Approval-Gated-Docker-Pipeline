@@ -1,0 +1,80 @@
+name: Roll back by digest
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_digest:
+        description: "A previous digest beginning with sha256:"
+        required: true
+        type: string
+
+permissions: {}
+jobs:
+  prepare:
+    name: Validate rollback digest
+    runs-on: ubuntu-latest
+    outputs:
+      image_ref: ${{ steps.image.outputs.image_ref }}
+    steps:
+      - name: Validate and construct image reference
+        id: image
+        shell: bash
+        env:
+          DIGEST: ${{ inputs.image_digest }}
+        run: |
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Digest must be sha256 followed by 64 lowercase hexadecimal characters." >&2
+            exit 1
+          fi
+          IMAGE_NAME="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image_ref=${IMAGE_NAME}@${DIGEST}" >> "$GITHUB_OUTPUT"
+  staging:
+    name: Roll back staging
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Deploy previous digest to staging
+        env:
+          IMAGE_REF: ${{ needs.prepare.outputs.image_ref }}
+          APP_PORT: "8080"
+          STACK_NAME: approval-staging
+          DEPLOY_PATH: approval-gated-landing-page/staging
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy.sh
+  production:
+    name: Roll back production
+    needs:
+      - prepare
+      - staging
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Deploy previous digest to production
+        env:
+          IMAGE_REF: ${{ needs.prepare.outputs.image_ref }}
+          APP_PORT: "8080"
+          STACK_NAME: approval-production
+          DEPLOY_PATH: approval-gated-landing-page/production
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy.sh
