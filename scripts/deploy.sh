@@ -44,6 +44,6 @@ printf '%s' "$REGISTRY_TOKEN" | ssh "${SSH_OPTIONS[@]}" "$SSH_TARGET" "
   docker login ghcr.io --username '$REGISTRY_USER' --password-stdin
   docker compose -p '$STACK_NAME' -f compose.deploy.yaml pull
   docker compose -p '$STACK_NAME' -f compose.deploy.yaml up --detach --remove-orphans
-  test -n "\$(docker compose -p '$STACK_NAME' -f compose.deploy.yaml ps --status running --quiet)"
+  test -n \"\$(docker compose -p '$STACK_NAME' -f compose.deploy.yaml ps --status running --quiet)\"
   docker compose -p '$STACK_NAME' -f compose.deploy.yaml ps
 "
